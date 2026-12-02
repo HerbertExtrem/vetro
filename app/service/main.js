@@ -147,6 +147,86 @@ var menuSettings = new (require('./menu-settings.js').Catalog)(agentExecute);
 var quickSettings = require('./quick-settings.js');
 var disabledLedger = require('./disabled-ledger.js');
 var leftovers = new (require('./leftovers.js').Leftovers)(agentExecute);
+// The community app catalog (Apps2Samsung): read its signed snapshot, sign what it ships with the owner's own
+// certificate, and hand the package to the TV's installer. Its files live on the /opt flash folder, never in /tmp
+// (a catalog package is tens of megabytes and /tmp is RAM here); the staging folder is where the installer accepts a
+// package path from, the same tree the platform itself stages installs in.
+var community = new (require('./community-catalog.js').Catalog)({
+    workDir: process.env.VETRO_CATALOG_DIR || '/opt/usr/home/owner/share/vetro-catalog',
+    stageDir: process.env.VETRO_CATALOG_STAGE || '/home/owner/share/tmp/vetro-catalog',
+    execute: agentExecute, submitInstall: function (id, file) { return platform.install(id, file); },
+    inventory: function (force) { return inventory(force); }, invalidate: function () { invalidateInventory(); },
+    tvVersion: function () { return catalogTvVersion(); }});
+// What was cached before the service stopped is shown straight away, even with no network yet.
+community.restore().catch(function () { /* first run: an empty folder is normal */ });
+// The Tizen version of this TV, for a catalog entry's required_version: the widget's probe first (already in memory,
+// and the only source without root), the service's own read of /etc/tizen-release behind it.
+function catalogTvVersion() {
+    var settings = state.settings || {};
+    var info = require('./device-info.js');
+    var widget = info.version(settings.platformVersion);
+    if (widget) return Promise.resolve(widget);
+    return info.read(agentExecute).then(function (read) { return info.version((read || {}).tizenVersion); }, function () { return null; });
+}
+// The installed side of a catalog page: Vetro's own list of what this TV has, keyed by app ID and package ID.
+function catalogPage(query, category) {
+    return community.installedIndex(false).then(function (installed) {
+        return community.view({query: query, category: category, installed: installed});
+    });
+}
+function catalogFileOf(reqUrl) {
+    var m = /(^|[?&])file=([^&]*)/.exec(reqUrl || ''), file = null;
+    try { file = m ? decodeURIComponent(m[2]) : null; } catch (e) { file = null; }
+    if (!file || file.length > 140) return null;
+    return file;
+}
+function handleCatalog(req, res) {
+    if (req.method === 'POST') {
+        if (url0(req) === '/catalog/install') return readJsonBody(req, res, function (p) {
+            if (debloatBusy) return serveJson(res, {ok: false, error: 'App change already in progress'}, 409);
+            debloatBusy = true;
+            var task = Array.isArray(p.files) && p.files.length ? community.installMany(p.files)
+                : community.install(String(p.file || ''), {settings: p.settings || null, confirmRoot: !!p.confirmRoot, allowBeta: !!p.allowBeta});
+            task.then(function (d) { debloatBusy = false; invalidateInventory(); serveJson(res, d); },
+                function (e) { debloatBusy = false; serveJson(res, {ok: false, error: e.message, code: e.code}, e.statusCode || 502); });
+        });
+        if (url0(req) === '/catalog/prefs') return readJsonBody(req, res, function (p) {
+            community.setPrefs(p).then(function (prefs) { serveJson(res, prefs); }, function (e) { serveJson(res, {ok: false, error: e.message}, 503); });
+        });
+        if (url0(req) === '/catalog/certs') return readJsonBody(req, res, function (p) {
+            // PEM in, PEM out: the key material arrives once and never goes back out (cert-vault.js).
+            try { serveJson(res, community.certs.import(p)); }
+            catch (e) { serveJson(res, {ok: false, error: e.message, code: e.code}, 400); }
+        });
+        if (url0(req) === '/catalog/certs/remove') { serveJson(res, community.certs.remove()); return; }
+        return serveJson(res, {error: 'POST not supported here'}, 405);
+    }
+    if (url0(req) === '/catalog/icon') {
+        return community.icon(catalogFileOf(req.url) || '').then(function (icon) {
+            res.writeHead(200, {'Content-Type': icon.type, 'Content-Length': icon.buffer.length, 'Cache-Control': 'public, max-age=86400'});
+            res.end(icon.buffer);
+        }, function (e) { serveJson(res, {error: e.message}, e.statusCode || 404); });
+    }
+    if (url0(req) === '/catalog/job') return serveJson(res, community.jobState());
+    if (url0(req) === '/catalog/updates') return community.updates(true).then(function (d) { serveJson(res, d); }, function (e) { serveJson(res, {error: e.message}, 503); });
+    if (url0(req) === '/catalog/certs') return serveJson(res, community.certs.status());
+    var m = /(^|[?&])app=([^&]*)/.exec(req.url || ''), appId = null;
+    try { appId = m ? decodeURIComponent(m[2]) : null; } catch (e) { appId = null; }
+    if (appId) {
+        return community.installedIndex(false).then(function (installed) {
+            serveJson(res, community.info(appId, installed));
+        }, function (e) { serveJson(res, {error: e.message}, e.statusCode || 404); });
+    }
+    var qm = /(^|[?&])q=([^&]*)/.exec(req.url || ''), cm = /(^|[?&])category=([^&]*)/.exec(req.url || '');
+    var query = '', category = '';
+    try { query = qm ? decodeURIComponent(qm[2]) : ''; category = cm ? decodeURIComponent(cm[2]) : ''; } catch (e) {}
+    var first = REFRESH_QUERY_RE.test(req.url || '');
+    var task = first ? community.refresh(true).catch(function (e) { return {error: e.message}; }) : Promise.resolve(null);
+    return task.then(function () { return catalogPage(query, category); }).then(function (page) { serveJson(res, page); },
+        function (e) { serveJson(res, {error: e.message}, 503); });
+}
+// The route table matches a flat string; req.url still carries the query, which is what the handlers above read.
+function url0(req) { return (req.url || '').split('?')[0]; }
 // Components whose disabled flag Vetro may change: verified ACR set plus Quick Settings groups.
 var TOGGLE_IDS = debloat.VERIFIED_GLOBAL_IDS.concat(quickSettings.ALLOWED_IDS);
 // The package builder writes a non-default port into build-info.js (VETRO_PORT=... node build.cjs);
@@ -372,6 +452,8 @@ function downloadDiagnostics(res, withComponents) {
         inventory: later(function () { return inventory(false); }),
         settings: later(function () { return tvSettings.read(); }),
         catalog: later(function () { return menuSettings.load(); }),
+        // The community app catalog: counts, fixed words and the last install stage (diagnostic-report.js appCatalog).
+        appCatalog: function () { return community.status(); },
         monitor: function () { return require('./diagnostic-report.js').twoSamples(function (force) { return monitor.snapshot('full', force); }, 1500, 16000).then(function(d){return Object.assign({},d,{telemetry:readTelemetry()});}); },
         startup: later(function () { return monitor.startup({wait: 45000}); }),
         network: later(function () { return tvSettings.readNetwork(); }),
@@ -1017,7 +1099,7 @@ function handleLeftovers(req,res) {
     readJsonBody(req,res,function(p){
         if(p.action!=='clear')return serveJson(res,{error:'Invalid leftovers action'},400);
         // The platform stages packages in this folder while it installs them.
-        if(installPending)return serveJson(res,{ok:false,error:'An installation is in progress; try again when it finishes'},409);
+        if(installPending||community.busy())return serveJson(res,{ok:false,error:'An installation is in progress; try again when it finishes'},409);
         leftovers.clear().then(function(d){serveJson(res,d);}).catch(function(e){serveJson(res,{ok:false,error:e.message},503);});
     });
 }
@@ -1449,6 +1531,7 @@ var server = http.createServer(function (req, res) {
         if (url === '/mqtt') return handleMqttConfig(req, res);
         if (url === '/control') return handleControl(req, res);
         if (url === '/install') return handleInstall(req, res);
+        if (url === '/catalog' || url.indexOf('/catalog/') === 0) return handleCatalog(req, res);
         if (url === '/update/apply' || url === '/update/check') return handleUpdate(req, res, url === '/update/apply');
         if (url === '/update/rollback') return updater.rollback().then(function (d) { serveJson(res, d); }, function (e) { serveJson(res, {ok: false, error: e.message}, 409); });
         if (url === '/probe') return handleProbe(req, res);
@@ -1478,7 +1561,8 @@ var server = http.createServer(function (req, res) {
     if (url === '/startup') return Promise.all([inventory(false),monitor.startup().catch(function(e){return {error:e.message};})]).then(function(d){serveJson(res,{apps:d[0].apps,services:Array.isArray(d[1])?d[1]:[],serviceError:d[1].error||null});});
     if (url === '/telemetry') return serveJson(res, readTelemetry());
     if (url === '/leftovers') return handleLeftovers(req,res);
-    if (url === '/status') return serveJson(res, Object.assign({}, platform.status(), {app: buildInfo, rootCommands: commandStats(Date.now()), remoteBridge: bridgeTiming}));
+    if (url === '/catalog' || url.indexOf('/catalog/') === 0) return handleCatalog(req, res);
+    if (url === '/status') return serveJson(res, Object.assign({}, platform.status(), {app: buildInfo, rootCommands: commandStats(Date.now()), remoteBridge: bridgeTiming, catalog: community.status()}));
     if (url === '/update') return serveJson(res, updater.status());
     if (url === '/screen/controls') return screenControls().read(auth.tvApp(req) && auth.hostOk(req)).then(function(d){serveJson(res,d)}).catch(function(e){serveJson(res,{error:e.message},503)});
     if (url === '/screen') return screenSummary().then(function(d){serveJson(res,d)}).catch(function(e){serveJson(res,{error:e.message},503)});

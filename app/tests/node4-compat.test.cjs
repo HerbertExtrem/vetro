@@ -26,6 +26,18 @@ function wgt(xml) {
   assert.ok(!/\bawait\s/.test(packageInfo), 'package-info.js uses await again');
   assert.ok(!/fs\.promises/.test(packageInfo), 'package-info.js uses fs.promises again');
 
+  // The community app catalog ships to the same Node 4.4: the ZIP reader, the certificate reader, the signer, the
+  // certificate store and the catalog itself stay ES5 with promise chains (no async, no arrows, no fs.promises).
+  ['community-catalog.js', 'cert-vault.js', 'wgt-zip.js', 'x509.js', 'tizen-sign.js'].forEach(function (name) {
+    const source = readSource(name);
+    assert.ok(!/async\s+function/.test(source), name + ' uses async functions');
+    assert.ok(!/\bawait\s/.test(source), name + ' uses await');
+    assert.ok(!/fs\.promises/.test(source), name + ' uses fs.promises');
+    assert.ok(!/=>/.test(source), name + ' uses arrow functions');
+    assert.ok(!/^\s*(?:const|let)\s/m.test(source), name + ' uses const or let');
+    assert.ok(!/`/.test(source.split('\n').filter(line => !/^\s*\/\//).join('\n')), name + ' uses a template literal');
+  });
+
   // 2. The shims must be installed before any other service module loads.
   const main = readSource('main.js');
   const installAt = main.indexOf("require('./compat.js').install()");

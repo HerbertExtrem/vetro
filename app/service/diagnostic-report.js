@@ -242,6 +242,21 @@ var projectors = {
                 flags(c,['declaredOnBoot','declaredAutoRestart','taskmanage','registeredOnBoot','registeredAutoRestart','differs']));})};})};},
     // #135: read only. Whether db/FactoryApp/Aging exists and its value (1 = the factory colour test starts at every boot).
     factoryTest:function(d){return {present:boolean(d.present),value:numeric(d.value),type:token(d.type),active:boolean(d.active)};},
+    // The community app catalog: counts and fixed words only. No package names, no URLs, no certificate material —
+    // these reports are posted in public issues, and a DUID identifies one TV, so only whether the distributor
+    // certificate names one is reported (deviceId). `job` says how far the last install got, which is what a report
+    // about a refused install needs.
+    appCatalog:function(d){return Object.assign(flags(d,['ready','stale','running']),numbers(d,['apps','removed','installed','maxPackage']),
+        {tag:token(d.tag),lastError:token(d.lastErrorCode),
+            tvVersion:/^\d+(?:\.\d+){0,3}$/.test(String(d.tvVersion||''))?d.tvVersion:null,
+            lastFetch:d.lastFetch&&typeof d.lastFetch==='object'?Object.assign({tls:choice(d.lastFetch.tls,['verified','insecure'])},numbers(d.lastFetch,['bytes'])):null,
+            certificate:d.certificate&&typeof d.certificate==='object'?Object.assign(flags(d.certificate,['configured','partner']),
+                {level:choice(d.certificate.distributor&&d.certificate.distributor.level,['partner','public']),
+                    expired:boolean(d.certificate.distributor&&d.certificate.distributor.expired),
+                    daysLeft:Number.isInteger(d.certificate.distributor&&d.certificate.distributor.daysLeft)?d.certificate.distributor.daysLeft:null,
+                    deviceId:boolean(d.certificate.distributor&&d.certificate.distributor.deviceId),
+                    blocked:list(d.certificate.blocking,4).length}):null,
+            job:d.job&&typeof d.job==='object'?Object.assign(flags(d.job,['running']),{stage:choice(d.job.stage,['check','download','open','sign','install','verify','queued','done','failed']),percent:numeric(d.job.percent),failedBy:token(d.job.code)}):null});},
     serviceApis:function(d){return flags(d,['tizenObject','webapisObject','application','package','tvinputdevice','systeminfo']);},
     // The remote interception, in counts and yes/no only (remote names can be personal): whether it is on and holds a remote, whether the
     // saved remote is among the remotes now, how many input nodes share its name (a Bluetooth remote can split its keys over several)

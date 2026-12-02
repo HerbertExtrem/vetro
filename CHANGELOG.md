@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### App catalog
+
+- **A new dashboard page installs the Apps2Samsung community catalog on this TV** ([guide](app/docs/APP-CATALOG.md)). **App catalog** in the sidebar lists the community packages with their description, category, icon, version, size and flags, filters them by category and word, and installs or updates what this TV can take. The catalog is accepted only when it carries the Apps2Samsung signature whose public half ships in `app/service/catalog-key.js`; a package reaches the TV installer only when its SHA-256 and its package ID are exactly the ones that signed catalog names for that file. Because a Samsung TV refuses an unsigned package and updates only with the certificate that installed it, each package is **signed on the TV** with your own author and distributor profile (added once under Catalog settings, stored `0600`, never echoed to a browser or a report). The page refuses what it cannot do rather than pretending: `.tpk` entries, packages over 48 MB, apps the catalog removed, apps that need a newer Tizen than this TV runs, an app that asks for root until you confirm, adult entries until you switch them on, and apps published for a partner certificate when your profile is a public one. "Installed" is answered by reading the app list back, and the sidebar counts what has an update waiting — apps the catalog left out are named once and never offered.
+- **Not tried on a TV.** Unit tests cover the signed catalog, every refusal rule, the install order (check, download, checksum, settings, sign, install, read back), a swapped file, an older catalog, the package signature and the certificate store. The `vd_appinstall` step, a real Samsung certificate export and the icon pictures are what a first TV has to show. A [diagnostic report](app/docs/DIAGNOSTIC-EXPORT.md) carries the catalog's counts and the last error code, never app names, download addresses or the TV's device id.
+
 ## 0.7.3 — 2026-11-28
 
 ### Launcher

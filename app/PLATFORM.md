@@ -14,7 +14,11 @@ provide device operations. The optional integration implements this contract:
 
 The source boundary separates responsibilities; the full integration still has
 privileged behavior. The app-only build must not contain payloads, SDB or signing
-materials. The browser management HTTP interface currently requires a trusted
+materials. The community catalog's signer (`service/tizen-sign.js`, `service/wgt-zip.js`,
+`service/x509.js`, `service/cert-vault.js`) is code and is shipped: no key, no certificate and no
+package is in any build. The owner's signing profile arrives on the TV at runtime, under the service's
+own folder with owner-only permissions, and is never returned by an HTTP route. The browser management
+HTTP interface currently requires a trusted
 LAN and has no login; agent authentication does not authenticate browser users.
 
 ### Physical remote feature

@@ -35,6 +35,9 @@ assert.deepEqual(names.filter(name => !name.startsWith('native/dock/res/') && !n
     'service/plugin-host.js',
     'service/plugin-launcher.js', 'service/disabled-ledger.js', 'service/restore.js',
     'service/updater.js', 'service/update-key.js', 'service/plugin-key.js',
+    // The community app catalog: its public key, its own ZIP/X.509/WGT-signature readers and writers, and the
+    // certificate store. No private key and no certificate is in the package; those arrive from the owner on the TV.
+    'service/catalog-key.js', 'service/cert-vault.js', 'service/community-catalog.js', 'service/tizen-sign.js', 'service/wgt-zip.js', 'service/x509.js',
     'service/privacy.js', 'service/probe.js', 'service/quick-settings.js', 'service/quick-uninstall.js', 'service/quick-wins.js', 'service/keep-removed.js', 'service/leftovers.js', 'service/remap.js', 'service/remote-icons.js',
     'service/samsung-remote.js', 'service/screen-controls.js', 'service/screen-status.js', 'service/service-metadata.js', 'service/settings.js', 'service/settings-backup.js', 'service/stale-service.js', 'service/system-monitor.js','service/tv-settings.js','service/tvstore-onboot.js'
 ].sort());

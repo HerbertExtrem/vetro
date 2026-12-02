@@ -40,6 +40,21 @@ Self-update (`app/docs/UPDATING.md`) replaces Vetro's files with the root helper
 is signed with the Vetro release key, whose public half is part of the package; the private key is kept offline and is not
 the plugin list's key.
 
+The community app catalog (`app/docs/APP-CATALOG.md`) installs software written by other people. The
+catalog is accepted only if it carries the Apps2Samsung signature, whose public half is part of the
+package (`app/service/catalog-key.js`); a package is handed to the TV installer only when its SHA-256
+and its package ID are exactly the ones that signed catalog names for that file. A Samsung TV refuses
+an unsigned package, so Vetro signs each one on the TV with the owner's author and distributor
+certificate. Those private keys live next to the service with owner-only permissions (`0600`), are
+never sent back to a browser, and never appear in a diagnostic report — only what the certificate says
+about itself (name, issuer, level, expiry, the device id it names). **Because the dashboard speaks
+plain HTTP, pasting a key into that page carries it across the local network in the clear**: do it with
+**Require pairing** on and on a network you control, and use **Remove the certificate** afterwards if
+one install was all you needed. A TV whose trust store cannot verify today's certificates is retried
+once without TLS verification, which both the page and the diagnostic report state: there the digest,
+not the connection, is what proves the bytes. A signature says a file is the one the catalog published;
+it says nothing about whether that app is safe to run.
+
 Use GitHub private vulnerability reporting if the repository maintainer enables
 it. If no private channel is configured, ask for one in an issue without including
 credentials, exploits, device identifiers, raw logs or sensitive reproduction data.

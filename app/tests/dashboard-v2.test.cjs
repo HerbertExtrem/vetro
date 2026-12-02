@@ -27,7 +27,9 @@ const visible = html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<script>[\
 assert.doesNotMatch(visible, /Debloater/, 'no panel is still called Debloater');
 assert.match(html, /remote:\['Remapper'/);
 // Settings and controls is one page with two levels; the old pages and the Monitor group are gone
-assert.deepEqual([...html.matchAll(/<nav aria-label="TV">([\s\S]*?)<\/nav>/g)].map(m => [...m[1].matchAll(/data-tab="(\w+)"/g)].map(x => x[1])), [['apps', 'dashboard', 'tvsettings']]);
+assert.deepEqual([...html.matchAll(/<nav aria-label="TV">([\s\S]*?)<\/nav>/g)].map(m => [...m[1].matchAll(/data-tab="(\w+)"/g)].map(x => x[1])), [['apps', 'community', 'dashboard', 'tvsettings']]);
+assert.match(html, /community:\['App catalog'/);
+assert.match(html, /id="communityRows"/);
 assert.match(html, /tvsettings:\['Settings and controls'/);
 assert.doesNotMatch(html, /data-tab="(control|diagnostics)"|id="control"|id="diagnostics"|TV controls|aria-label="Monitor"/);
 assert.match(html, /data-settings-group="keys"/);

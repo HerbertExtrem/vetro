@@ -56,6 +56,27 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### Community app catalog (`app/service/community-catalog.js`)
+
+Sources consulted: https://github.com/Apps2Samsung/tizen-community-packages and the Apps2Samsung TV
+client https://github.com/Apps2Samsung/TV-Store (GPL-3.0), plus
+`docs/catalog.md` of the packages repository.
+
+**No code was copied, and none may be.** The GPL-3.0 TV client was read to learn the published
+behaviour: the shape of the signed catalog document, that removed apps are never offered again, that
+packages are published unsigned and signed on the TV, how `user_settings` describes the file an app
+wants values written into, and that the certificate level of an entry decides which profile can
+install it. Vetro's catalog reader, snapshot cache, package downloader, ZIP reader (`wgt-zip.js`),
+X.509 reader (`x509.js`), WGT signer (`tizen-sign.js`) and certificate store (`cert-vault.js`) are
+written in this repository, from the format and from packages that were inspected directly. No
+dependency was added for any of it; the reference `tizen` npm package is GPL-3.0 and must never be
+introduced into this MIT project.
+
+The public half of the Apps2Samsung catalog signing key is built in as
+`app/service/catalog-key.js`, with the fingerprint of its DER recorded beside it. It is published data
+used to verify the catalog, not licensed code; the catalog document itself and every package it lists
+remain the work of their authors, under their own licenses.
+
 ## Glasshouse
 
 Source: https://github.com/rorygallagher2024/glasshouse
